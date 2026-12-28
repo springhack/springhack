@@ -130,8 +130,10 @@ blockquote ol {
 }
 
 .menu ul li { display: inline; margin-left: 10px; }
-.menu ul li a { text-decoration: none; color: var(--text-color); }
-.menu ul li a:hover { text-decoration: none; color: var(--bg-color); background-color: var(--main-color); }
+#find { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; vertical-align: baseline; }
+.menu ul li :is(a, #find):focus-visible { outline: 1px solid #579b7a; outline-offset: 2px; }
+.menu ul li :is(a, #find) { text-decoration: none; color: var(--text-color); }
+.menu ul li :is(a, #find):hover { text-decoration: none; color: var(--bg-color); background-color: var(--main-color); }
 .menu ul li.page_title { text-align: left; margin-left: 10px; float: left; font-weight: bold; color: var(--main-color); }
 
 /* Error pages */
@@ -222,12 +224,31 @@ main .h-anchor:focus {
 .toc summary, #find, #reader button, .code-tools button { cursor: pointer; }
 .toc ul { margin-block: 0; padding-left: 1.25em; }
 .home-paginator { display: flex; flex-wrap: wrap; justify-content: center; row-gap: .7em; }
-#find, #reader button, .code-tools button { border: none; font: inherit; background: none; color: var(--alt-color); }
+#reader button, .code-tools button { border: none; font: inherit; background: none; color: var(--alt-color); }
 #reader { background: #101412; color: #ddd; border: 1px solid #3b4842; border-radius: 10px; padding: 1.2em; max-height: 82dvh; }
 #reader::backdrop { background: #000c; }
 #reader form { text-align: right; }
 #reader.search { width: min(90vw, 620px); }
-#reader input { box-sizing: border-box; width: 100%; font: inherit; font-size: 16px; background: black; color: white; padding: .6em; border: 1px solid #456254; }
+#reader input {
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  line-height: normal;
+  background: black;
+  color: white;
+  border: 1px solid #394940;
+  border-radius: 5px;
+}
+#reader input::placeholder { color: #94a39b; opacity: 1; }
+#reader input:focus { outline: none; border-color: #579b7a; }
+@media (forced-colors: active) {
+  #reader input:focus { border-color: Highlight; }
+}
 #reader li { margin-bottom: 1.2em; overflow-wrap: anywhere; }
 #reader mark { background: #8deab3; }
 #reader img { max-height: 72dvh; cursor: zoom-out; }
