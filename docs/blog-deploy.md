@@ -24,3 +24,24 @@
 构建会查询分类 ID，失败时显示仓库 Discussions 链接。也可以在 Vercel 设置
 `HUGO_GISCUS_CATEGORY_ID` 固定分类 ID，避免构建时依赖外部查询。
 讨论按 pathname 匹配，旧 Gitalk Issues 保留原样。
+
+## 写作与预览
+
+新版后台源码在 `studio/`，Hugo 构建时打包，旧版 `admin/` 只继续使用拼音库。
+登录后选择文章、页面或媒体。按文件名中的日期倒序排列，同日按文件名倒序。
+标题自动生成新文拼音文件名，日期使用上海时区。修改标题不会更改已有文件路径。
+源码与可视化模式切换时，只有实际编辑才会重新序列化 Markdown。
+包含自定义 HTML、特殊 Hugo 语法的文章建议用源码模式，浏览器预览不执行 Hugo 短代码。
+草稿存在当前设备，上传图片会单独提交，正文在确认后才写入 main。
+保存会校验文件 SHA，冲突时先备份本机草稿，再重新打开并合并。
+
+`npm run build` 会清理并重建 public 及 Pagefind 索引。验证搜索时使用
+`python3 -m http.server 1314 --bind 127.0.0.1 -d public` 预览构建产物。
+`npm run dev` 的实时预览不会同步重建搜索索引。
+
+## 历史文章
+
+原件留在 previous，迁入的 Markdown 通过 legacy_source 对应到原件。
+old_posts 采用文章内的日期。more_old_posts 缺失发布日期，以 estimated_date 标注估算精度。
+优先参考正文日期、旧截图上传时间、代码日期与项目时间，其次根据主题和在校阶段估年。
+只知道年或月份时，路径中空缺的月、日取 01，不代表当天发布。

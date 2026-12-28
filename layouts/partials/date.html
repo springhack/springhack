@@ -1,0 +1,5 @@
+{{- with .page.Params.estimated_date -}}
+  <span title="原始发布日期缺失，按内容推估">约 {{ . }}</span>
+{{- else -}}
+  <time datetime="{{ .page.Date.Format "2006-01-02" }}">{{ .page.Date.Format .format }}</time>
+{{- end -}}

@@ -15,6 +15,9 @@ if (process.env.VERCEL && !process.env.HUGO_GISCUS_CATEGORY_ID) {
     console.warn('Using Discussions link instead of Giscus:', error.message);
   }
 }
-const result = spawnSync('hugo', ['--gc', '--minify'], { stdio: 'inherit' });
+const result = spawnSync('hugo', ['--gc', '--minify', '--cleanDestinationDir'], { stdio: 'inherit' });
 if (result.error) throw result.error;
-process.exitCode = result.status ?? 1;
+if (result.status !== 0) process.exit(result.status ?? 1);
+const search = spawnSync('pagefind', ['--site', 'public', '--glob', '????/??/??/*/index.html'], { stdio: 'inherit' });
+if (search.error) throw search.error;
+process.exitCode = search.status ?? 1;

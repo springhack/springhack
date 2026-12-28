@@ -1,7 +1,12 @@
 <head>
+  {{ $canonical := .Permalink }}
+  {{ if .IsHome }}
+    {{ $pager := .Paginate (where .Site.RegularPages "Section" "posts") }}
+    {{ $canonical = $pager.URL | absURL }}
+  {{ end }}
   <meta charset="utf-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <title>
     {{ if .IsHome }}
@@ -53,8 +58,8 @@
   <meta property="og:site_name" content="{{ .Site.Title }}">
   <meta property="og:title" content="{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ if .Title }}{{ .Title }} - {{ .Site.Title }}{{ else }}{{ .Site.Title }}{{ end }}{{ end }}">
   <meta property="og:description" content="{{ with .Description }}{{ . }}{{ else }}{{ with $.Site.Params.description }}{{ . }}{{ end }}{{ end }}">
-  <meta property="og:type" content="{{ if .IsHome }}website{{ else }}article{{ end }}">
-  <meta property="og:url" content="{{ if .IsHome }}{{ .Site.BaseURL }}{{ else }}{{ .Permalink }}{{ end }}">
+  <meta property="og:type" content="{{ if and .IsPage (eq .Section "posts") }}article{{ else }}website{{ end }}">
+  <meta property="og:url" content="{{ $canonical }}">
   {{ $img := (or .Params.detail_image "/assets/springhack.png") }}
   {{ $imgAbs := cond (hasPrefix $img "http") $img (absURL $img) }}
   <meta property="og:image" content="{{ $imgAbs }}">
@@ -64,4 +69,20 @@
   <link rel="stylesheet" href="/assets/css/main.css">
   <script defer src="/assets/js/heading-anchors.js"></script>
   {{ with .Params.js_file }}<script type="text/javascript" src="{{ . }}"></script>{{ end }}
+  {{ if or (eq .Kind "404") (eq .RelPermalink "/404/") }}
+    <meta name="robots" content="noindex">
+  {{ else }}
+    <link rel="canonical" href="{{ $canonical }}">
+  {{ end }}
+  {{ if and .IsPage (eq .Section "posts") }}
+    {{ $schema := dict "@context" "https://schema.org" "@type" "BlogPosting" "headline" .Title "url" .Permalink "image" $imgAbs "description" .Description "inLanguage" "zh-CN" "author" (dict "@type" "Person" "name" "SpringHack" "url" ("about/" | absURL)) }}
+    {{ if not .Params.estimated_date }}
+      {{ $schema = merge $schema (dict "datePublished" (.Date.Format "2006-01-02") "dateModified" (.Lastmod.Format "2006-01-02")) }}
+    {{ end }}
+    <script type="application/ld+json">{{ $schema | jsonify | safeJS }}</script>
+  {{ end }}
+  <script defer src="/assets/js/reader.js"></script>
+  {{ with resources.Get "studio/quotes.css" | minify | fingerprint }}
+    <link rel="stylesheet" href="{{ .RelPermalink }}">
+  {{ end }}
 </head>

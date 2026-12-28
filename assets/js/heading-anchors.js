@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const headings = document.querySelectorAll('main h1, main h2, main h3, main h4, main h5, main h6');
+  const headings = document.querySelectorAll('main h2, main h3, main h4, main h5, main h6');
   headings.forEach(h => {
     const level = parseInt(h.tagName.substring(1), 10) || 1;
 

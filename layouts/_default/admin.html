@@ -1,18 +1,30 @@
 <!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta http-equiv='Content-Type' content='text/html; charset=utf-8'>
-    <title>Dosk Admin</title>
-    <link rel="cms-config-url" type="text/yaml" href="/admin/config.yml" />
-    <link rel="stylesheet" href="/admin/css/theme.css">
-    <meta name="robots" content="noindex">
-  </head>
-  <body>
-    <script src="/admin/js/cms.js"></script>
-    <script src="/admin/js/index.js"></script>
-    <script src="/admin/pinyin/pinyin_dict_notone.js"></script>
-    <script src="/admin/pinyin/pinyin_util.js"></script>
-  </body>
-  </html>
-
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Dosk Studio</title>
+  {{ $style := resources.Get "studio/style.css" | minify | fingerprint }}
+  <link rel="stylesheet" href="{{ $style.RelPermalink }}">
+  {{ with resources.Get "studio/quotes.css" | minify | fingerprint }}
+    <link rel="stylesheet" href="{{ .RelPermalink }}">
+  {{ end }}
+</head>
+<body>
+  <main id="app"></main>
+  <dialog></dialog>
+  <div id="notice" role="status" hidden></div>
+  {{ $index := dict }}
+  {{ range .Site.RegularPages }}
+    {{ if .File }}
+      {{ $index = merge $index (dict .File.LogicalName (dict "estimated" .Params.estimated_date "title" .Title "description" .Description "categories" .Params.categories)) }}
+    {{ end }}
+  {{ end }}
+  <script id="catalog" type="application/json">{{ $index | jsonify | safeJS }}</script>
+  <script src="/admin/pinyin/pinyin_dict_notone.js"></script>
+  <script src="/admin/pinyin/pinyin_util.js"></script>
+  {{ $js := resources.Get "studio/app.js" | js.Build (dict "minify" true "target" "es2022") | fingerprint }}
+  <script src="{{ $js.RelPermalink }}"></script>
+</body>
+</html>

@@ -10,7 +10,7 @@
           <ol class="posts-list" id="{{ $name }}">
             {{ range sort $taxonomy.Pages "Date" "desc" }}
               <li class="posts-list-item">
-                <span class="posts-list-meta">{{ .Date.Format "2006-01-02" }}</span>
+                <span class="posts-list-meta">{{ partial "date.html" (dict "page" . "format" "2006-01-02") }}</span>
                 <a class="posts-list-name" href="{{ .RelPermalink }}">{{ .Title }}</a>
               </li>
             {{ end }}
@@ -28,14 +28,14 @@
         {{ if eq .Kind "taxonomy" }}
           {{ range .Pages }}
             <li class="posts-list-item">
-              <span class="posts-list-meta">{{ .Date.Format "2006-01-02" }}</span>
+              <span class="posts-list-meta">{{ partial "date.html" (dict "page" . "format" "2006-01-02") }}</span>
               <a class="posts-list-name" href="{{ .RelPermalink }}">{{ .Title }}</a>
             </li>
           {{ end }}
         {{ else }}
           {{ range .Paginator.Pages }}
             <li class="posts-list-item">
-              <span class="posts-list-meta">{{ .Date.Format "2006-01-02" }}</span>
+              <span class="posts-list-meta">{{ partial "date.html" (dict "page" . "format" "2006-01-02") }}</span>
               <a class="posts-list-name" href="{{ .RelPermalink }}">{{ .Title }}</a>
             </li>
           {{ end }}

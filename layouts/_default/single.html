@@ -1,25 +1,17 @@
 {{ define "main" }}
-  <!-- layout: {{ .Layout }} type: {{ .Type }} kind: {{ .Kind }} section: {{ .Section }} -->
   {{ if eq .Section "posts" }}
-    {{ with .Params.detail_image }}<img class="detail_header" src="{{ . }}">{{ end }}
-
-    {{ with .Params.categories }}
-      <div class="p st-tags">
-        {{ $list := (slice .) }}
-        {{ $first := index $list 0 }}
-        {{ if eq (printf "%T" $first) "[]string" }}
-          {{ range $first }}
-            <a href="/categories#{{ . }}" title="{{ . }}">◸{{ . }}</a>
-          {{ end }}
-        {{ else }}
-          {{ range $list }}
-            <a href="/categories#{{ . }}" title="{{ . }}">◸{{ . }}</a>
-          {{ end }}
-        {{ end }}
+    <article class="post" data-pagefind-body>
+      <h1 data-pagefind-meta="title">{{ .Title }}</h1>
+      <div class="post-meta" data-pagefind-ignore>
+        {{ partial "date.html" (dict "page" . "format" "2006-01-02") }}
+        {{ range .GetTerms "categories" }}<a href="/categories#{{ .Data.Term }}">#{{ .Data.Term }}</a>{{ end }}
       </div>
-    {{ end }}
-
-    {{ .Content }}
+      {{ with .Params.detail_image }}<img class="detail_header" src="{{ . }}" alt="">{{ end }}
+      {{ if ge (len (findRE "<h[2-6][ >]" .Content)) 3 }}
+        <details class="toc" data-pagefind-ignore><summary>文章目录</summary>{{ .TableOfContents }}</details>
+      {{ end }}
+      <div class="prose">{{ .Content }}</div>
+    </article>
   {{ else }}
     {{ .Content }}
   {{ end }}

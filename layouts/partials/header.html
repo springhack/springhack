@@ -2,13 +2,14 @@
 <header>
   <div class="menu">
     <ul>
-      <li class="page_title">{{ .Title }}</li>
+      <li class="page_title">{{ if and .IsPage (eq .Section "posts") }}{{ .Site.Title }}{{ else }}{{ .Title }}{{ end }}</li>
       {{- range $menu }}
         {{- if and $.IsHome (eq .URL "/") -}}
         {{- else -}}
           <li><a href="{{ .URL }}">/{{ .Name }}</a></li>
         {{- end -}}
       {{- end }}
+    <li><button id="find" title="Ctrl / ⌘ + K">/search</button></li>
     </ul>
   </div>
 </header>

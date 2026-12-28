@@ -5,7 +5,7 @@
     <ol class="posts-list">
       {{ range sort .Pages "Date" "desc" }}
         <li class="posts-list-item">
-          <span class="posts-list-meta">{{ .Date.Format "01-02" }}</span>
+          <span class="posts-list-meta">{{ partial "date.html" (dict "page" . "format" "01-02") }}</span>
           <a class="posts-list-name" href="{{ .RelPermalink }}">{{ .Title }}</a>
         </li>
       {{ end }}

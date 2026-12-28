@@ -32,7 +32,7 @@ disableKinds = ["taxonomy"]
 [params.giscus]
   repo = "springhack/springhack"
   repoID = "R_kgDOIzCL6w"
-  allowedPages = ["previous", "about"]
+  allowedPages = ["about"]
 
 [markup]
   defaultMarkdownHandler = "goldmark"
@@ -42,7 +42,7 @@ disableKinds = ["taxonomy"]
 [frontmatter]
   date = [":filename", "date", "publishDate", "lastmod"]
   publishDate = ["publishDate", "date"]
-  lastmod = ["lastmod", ":fileModTime", "date", "publishDate"]
+  lastmod = ["lastmod", "date", "publishDate", ":filename"]
 
 [menu]
   [[menu.main]]
@@ -57,10 +57,6 @@ disableKinds = ["taxonomy"]
     name = "categories"
     url = "/categories"
     weight = 3
-  [[menu.main]]
-    name = "previous"
-    url = "/previous"
-    weight = 4
   [[menu.main]]
     name = "about"
     url = "/about"
@@ -77,8 +73,11 @@ disableKinds = ["taxonomy"]
     source = "uploads"
     target = "static/uploads"
   [[module.mounts]]
-    source = "admin"
-    target = "static/admin"
+    source = "studio"
+    target = "assets/studio"
+  [[module.mounts]]
+    source = "admin/pinyin"
+    target = "static/admin/pinyin"
   [[module.mounts]]
     source = "assets"
     target = "static/assets"
@@ -88,3 +87,7 @@ disableKinds = ["taxonomy"]
   [[module.mounts]]
     source = "cdn"
     target = "static/cdn"
+
+[markup.tableOfContents]
+  startLevel = 2
+  endLevel = 6

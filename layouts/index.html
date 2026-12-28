@@ -4,7 +4,7 @@
   <ul>
   {{ range $p.Pages }}
     <li class="post-item">
-      {{ .Date.Format "2006/01/02" }}
+      {{ partial "date.html" (dict "page" . "format" "2006/01/02") }}
       <a href="{{ .RelPermalink }}">{{ .Title }}</a>
       {{ if .Description }}
         -- {{ .Description }}
