@@ -1,6 +1,6 @@
 baseURL = "https://dosk.win"
 title = "Dosk 技术站"
-languageCode = "zh-cn"
+locale = "zh-cn"
 disableKinds = ["taxonomy"]
 
 [pagination]
@@ -25,19 +25,14 @@ disableKinds = ["taxonomy"]
   tagline = "SpringHack 的无名技术小站"
   description = "SpringHack 的无名技术小站"
   fontSize = "small"
-  commentsProvider = "gitalk"
+  commentsProvider = "giscus"
   github_username = "springhack"
   twitter_username = "springhack"
 
-[params.gitalk]
-  repo = "springhack"
-  owner = "springhack"
-  clientID = "63125e6057f210f8095c"
-  clientSecret = "e0a6c16cb45c54eb578e6fead8a87cf70b0471e0"
-  proxy = "https://dosk.win/fetch/https:github.com/login/oauth/access_token"
+[params.giscus]
+  repo = "springhack/springhack"
+  repoID = "R_kgDOIzCL6w"
   allowedPages = ["previous", "about"]
-  labels = ["gitment"]
-  perPage = 50
 
 [markup]
   defaultMarkdownHandler = "goldmark"

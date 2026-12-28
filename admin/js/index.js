@@ -7,23 +7,12 @@
 // Inject github markdown css
 CMS.registerPreviewStyle('/admin/css/markdown.css');
 
-// Login button click
-document.addEventListener('click', (ev) => {
-  // Ignore other click events
-  if (ev && ev.target && ev.target.className && ev.target.className.includes &&
-      ev.target.className.includes('LoginButton')) {
-    // Stop propagation right now
-    ev.stopImmediatePropagation();
-    const url = new URL(location.href);
-    const redirectUri = `${url.origin}${url.pathname}`;
-    const newUrl = new URL('https://github.com/login/oauth/authorize');
-    newUrl.searchParams.set('scope', 'public_repo');
-    newUrl.searchParams.set('redirect_uri', redirectUri);
-    newUrl.searchParams.set('client_id', globalThis.oauthInfo.client_id);
-    location.href = newUrl.toString();
-  }
-  // Oops...
-  return;
+// Keep the CMS GitHub backend, but let the server handle OAuth.
+document.addEventListener('click', (event) => {
+  if (!event.target.closest?.('[class*="LoginButton"]')) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  location.assign('/api/auth/login');
 }, true);
 
 // Custom widget for filename

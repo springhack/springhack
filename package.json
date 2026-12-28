@@ -2,10 +2,17 @@
   "name": "springhack-blog",
   "private": true,
   "scripts": {
-    "build": "hugo --gc --minify -D",
-    "dev": "hugo server -D -p 1313 --disableFastRender"
+    "build": "node scripts/build.mjs",
+    "dev": "hugo server -D -p 1313 --disableFastRender",
+    "test": "node --test test/*.test.cjs"
   },
   "devDependencies": {
-    "hugo-bin": "^0.119.0"
+    "hugo-bin": "0.171.2"
+  },
+  "hugo-bin": {
+    "version": "0.173.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

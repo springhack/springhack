@@ -5,38 +5,10 @@
     <meta http-equiv='Content-Type' content='text/html; charset=utf-8'>
     <title>Dosk Admin</title>
     <link rel="cms-config-url" type="text/yaml" href="/admin/config.yml" />
+    <link rel="stylesheet" href="/admin/css/theme.css">
+    <meta name="robots" content="noindex">
   </head>
   <body>
-    <script>
-      (function () {
-        // OAuth configuration injected from Hugo site params
-        globalThis.oauthInfo = globalThis.oauthInfo || {
-          proxy: '{{ .Site.Params.gitalk.proxy }}',
-          client_id: '{{ .Site.Params.gitalk.clientID }}',
-          client_secret: '{{ .Site.Params.gitalk.clientSecret }}'
-        };
-
-        const currentUrl = new URL(location.href);
-        const oauthCode = currentUrl.searchParams.get('code');
-        if (oauthCode && oauthCode.length) {
-          const payload = JSON.stringify({ code: oauthCode, ...globalThis.oauthInfo });
-          const headers = { 'Accept': 'application/json', 'Content-Type': 'application/json' };
-          fetch(globalThis.oauthInfo.proxy, { method: 'POST', headers, body: payload })
-            .then(res => res.json())
-            .then(json => {
-              const token = json && (json.access_token || json.token);
-              if (token) {
-                localStorage.setItem('netlify-cms-user', JSON.stringify({ token, backendName: 'github' }));
-              }
-              location.href = `${currentUrl.origin}${currentUrl.pathname}`;
-            })
-            .catch(error => {
-              alert(error && error.toString ? error.toString() : 'OAuth error');
-            });
-        }
-      })();
-    </script>
-
     <script src="/admin/js/cms.js"></script>
     <script src="/admin/js/index.js"></script>
     <script src="/admin/pinyin/pinyin_dict_notone.js"></script>

@@ -1,12 +1,12 @@
 body {
-  font-family: Helvetica, arial, sans-serif;
+  font-family: ui-monospace, monospace;
   font-size: 14px;
   line-height: 1.6;
   padding-top: 10px;
   padding-bottom: 10px;
-  background-color: white;
+  background-color: #070a09;
   padding: 30px;
-  color: #333;
+  color: #ddd;
 }
 
 body > *:first-child {
@@ -18,12 +18,12 @@ body > *:last-child {
 }
 
 a {
-  color: #4183C4;
+  color: #2ed573;
   text-decoration: none;
 }
 
 a.absent {
-  color: #cc0000;
+  color: #ff8585;
 }
 
 a.anchor {
@@ -81,13 +81,13 @@ h6 tt, h6 code {
 
 h1 {
   font-size: 28px;
-  color: black;
+  color: #fff;
 }
 
 h2 {
   font-size: 24px;
-  border-bottom: 1px solid #cccccc;
-  color: black;
+  border-bottom: 1px solid #a2b6aa;
+  color: #fff;
 }
 
 h3 {
@@ -103,7 +103,7 @@ h5 {
 }
 
 h6 {
-  color: #777777;
+  color: #a2b6aa;
   font-size: 14px;
 }
 
@@ -113,7 +113,7 @@ p, blockquote, ul, ol, dl, li, table, pre {
 
 hr {
   border: 0 none;
-  color: #cccccc;
+  color: #a2b6aa;
   height: 4px;
   padding: 0;
 }
@@ -203,7 +203,7 @@ dl dd > :last-child {
 blockquote {
   border-left: 4px solid #dddddd;
   padding: 0 15px;
-  color: #777777;
+  color: #a2b6aa;
 }
 
 blockquote > :first-child {
@@ -218,26 +218,26 @@ table {
   padding: 0;
 }
 table tr {
-  border-top: 1px solid #cccccc;
-  background-color: white;
+  border-top: 1px solid #a2b6aa;
+  background-color: #070a09;
   margin: 0;
   padding: 0;
 }
 
 table tr:nth-child(2n) {
-  background-color: #f8f8f8;
+  background-color: #121915;
 }
 
 table tr th {
   font-weight: bold;
-  border: 1px solid #cccccc;
+  border: 1px solid #a2b6aa;
   text-align: left;
   margin: 0;
   padding: 6px 13px;
 }
 
 table tr td {
-  border: 1px solid #cccccc;
+  border: 1px solid #a2b6aa;
   text-align: left;
   margin: 0;
   padding: 6px 13px;
@@ -277,7 +277,7 @@ span.frame span img {
 
 span.frame span span {
   clear: both;
-  color: #333333;
+  color: #ddd;
   display: block;
   padding: 5px 0 0;
 }
@@ -348,7 +348,7 @@ code, tt {
   padding: 0 5px;
   white-space: nowrap;
   border: 1px solid #eaeaea;
-  background-color: #f8f8f8;
+  background-color: #121915;
   border-radius: 3px;
 }
 
@@ -361,8 +361,8 @@ pre code {
 }
 
 .highlight pre {
-  background-color: #f8f8f8;
-  border: 1px solid #cccccc;
+  background-color: #121915;
+  border: 1px solid #a2b6aa;
   font-size: 13px;
   line-height: 19px;
   overflow: auto;
@@ -371,8 +371,8 @@ pre code {
 }
 
 pre {
-  background-color: #f8f8f8;
-  border: 1px solid #cccccc;
+  background-color: #121915;
+  border: 1px solid #a2b6aa;
   font-size: 13px;
   line-height: 19px;
   overflow: auto;

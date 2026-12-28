@@ -1,0 +1,49 @@
+/* Match the blog without editing the bundled CMS or its generated hashes. */
+:root {
+  --desk: #070a09;
+  --panel: #121915;
+  --line: #34443c;
+  --ink: #e0e8e3;
+  --green: #2ed573;
+  --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+body, body [class*='-StyledAuthenticationPage'], body [class*='-EditorContainer'],
+body [class*='-CollectionContainer'], body [class*='-ControlPaneContainer'] {
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--mono);
+}
+body [class*='-StyledAuthenticationPage']::before {
+  content: 'springhack@dosk:~/admin $';
+  font: bold clamp(16px, 4vw, 22px) var(--mono);
+  color: var(--green);
+  transform: translateY(-64px);
+}
+body [class*='-NetlifyLogoIcon'] { display: none; }
+body button[class*='-LoginButton'] {
+  background: var(--green);
+  color: #071b10;
+  border-radius: 5px;
+  font: 600 15px var(--mono);
+}
+body button[class*='-LoginButton']:hover { background: #79eda8; }
+body :is([class*='-AppHeader '], [class*='-SidebarContainer'], [class*='-ListCardLink'],
+  [class*='-GridCardLink'], [class*='-EditorControlBar'], [class*='-RawEditorContainer'],
+  [class*='-PreviewPaneContainer'], [class*='-FieldLabel'], [class*='-CardBody']) {
+  background-color: var(--panel);
+  border-color: var(--line);
+  color: var(--ink);
+}
+body :is([class*='-AppHeaderNavLink'], [class*='-SidebarNavLink'], [class*='-ListCardTitle'],
+  [class*='-CollectionTopHeading'], [class*='-SidebarHeading'], [class*='-CardTitle']) {
+  color: var(--green);
+  font-family: var(--mono);
+}
+body [class*='-ControlPaneContainer'] :is(input[type=text], textarea, [contenteditable=true]) {
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--line);
+  caret-color: var(--green);
+  font-family: var(--mono);
+}
+body :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }

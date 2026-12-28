@@ -11,13 +11,13 @@
     {{ end }}
   </title>
 
-  {{ with .Params.description }}
+  {{ with .Description }}
     <meta name="description" content="{{ . }}">
   {{ else }}
     {{ with $.Site.Params.description }}<meta name="description" content="{{ . }}">{{ end }}
   {{ end }}
 
-  {{ with .Params.keywords }}
+  {{ with .Keywords }}
     {{ $raw := . }}
     {{ $kwList := slice }}
     {{ if eq (printf "%T" $raw) "string" }}
@@ -52,7 +52,7 @@
   {{/* Open Graph tags */}}
   <meta property="og:site_name" content="{{ .Site.Title }}">
   <meta property="og:title" content="{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ if .Title }}{{ .Title }} - {{ .Site.Title }}{{ else }}{{ .Site.Title }}{{ end }}{{ end }}">
-  <meta property="og:description" content="{{ with .Params.description }}{{ . }}{{ else }}{{ with $.Site.Params.description }}{{ . }}{{ end }}{{ end }}">
+  <meta property="og:description" content="{{ with .Description }}{{ . }}{{ else }}{{ with $.Site.Params.description }}{{ . }}{{ end }}{{ end }}">
   <meta property="og:type" content="{{ if .IsHome }}website{{ else }}article{{ end }}">
   <meta property="og:url" content="{{ if .IsHome }}{{ .Site.BaseURL }}{{ else }}{{ .Permalink }}{{ end }}">
   {{ $img := (or .Params.detail_image "/assets/springhack.png") }}
