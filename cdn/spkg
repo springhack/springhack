@@ -1,202 +1,401 @@
 #!/bin/bash
-
-SELF_REPO="http://dosk.win/cdn/spkg"
-REPO_NAME=(
-  "slackware"
-)
-declare -A REPO_URLS=(
-  ["slackware"]="https://mirrors.slackware.com/slackware/slackware64-15.0"
-)
-
-opt="$1"
-shift
-pkgs_list="$@"
-mkdir -p /boot/extra
-
-log() {
-  eol=${4:-"\n"}
-  echo -n -e "$1\033[0;35m[$2]\033[0m $3$eol" 1>&2
-}
-
-usage() {
-  cat << EOF
-Usage:
-  spkg [OPERATION] [PACKAGE_NAME...]
-    OPERATION:
-      self-upgrade:         upgrade spkg package manager self
-      update:               update repositories info
-      upgrade:              upgrade pakcage(s)
-      search:               search package(s)
-      install:              install package(s)
-      remove:               uninstall package(s)
-      list:                 list all installed package(s)
-      help:                 print this message
+# spkg: Slackware package helper for Unraid. No persistent config or database.
+set -euo pipefail
+shopt -s nullglob
+export LC_ALL=C
+unset ROOT
+extra=/boot/extra
+db=/var/log/packages
+die(){ echo "spkg: $*" >&2; exit 1; }
+help(){
+cat <<'EOF'
+spkg system | update | search TERM... | info NAME...
+spkg list [--all] [TERM...] | doctor | outdated | clean
+spkg install [--temporary] NAME... | upgrade [NAME...] | remove NAME...
+spkg self-upgrade SHA256 [HTTPS_URL]
+--dry-run checks downloads and dependencies without changing packages.
+clean clears the selected index and removes older verified duplicates only.
+SPKG_RELEASE=current|X.Y  SPKG_MIRROR=https://mirrors.kernel.org/slackware
+SPKG_PROXY=URL  SPKG_CACHE=/tmp/spkg-UID  SPKG_TIMEOUT=120
 EOF
 }
+cmd= dry=0 temporary=0 all=0
+args=()
+for arg; do
+ case $arg in
+ --dry-run) dry=1;;
+ --temporary) temporary=1;;
+ --all) all=1;;
+ -h|--help) help;exit;;
+ -*) die "unknown option: $arg";;
+ *) if [[ -z $cmd ]]; then cmd=$arg; else args+=("$arg");fi;;
+ esac
+done
+case $cmd in
+ ''|help) help;exit;;
+ system|update|doctor|clean|outdated) ((${#args[@]}==0)) || die "unexpected argument";;
+ list|upgrade) ;;
+ install|remove|search|info|self-upgrade) ((${#args[@]})) || die "missing argument";;
+ *) die "unknown command: $cmd";;
+esac
+[[ $temporary == 0 || $cmd == install ]] || die '--temporary requires install'
+[[ $all == 0 || $cmd == list ]] || die '--all requires list'
+os=$(awk -F'"' '/^version=/{print $2;exit}' /etc/unraid-version 2>/dev/null || :)
+slack=$(awk '/^Slackware /{print $2;exit}' /etc/slackware-version 2>/dev/null || :)
+arch=$(uname -m)
+glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null || :)
+glibc=${glibc#glibc }
+if [[ $cmd == system ]]; then
+ printf 'Unraid      %s\nSlackware   %s\nArch        %s\nGLIBC       %s\n' "${os:-unknown}" "${slack:-unknown}" "$arch" "$glibc"
+fi
+[[ $os =~ ^[67]\. && $arch == x86_64 && $slack =~ ^[0-9]+\.[0-9]+\+?$ && $glibc =~ ^[0-9]+\.[0-9]+$ ]] ||
+ die "unsupported base OS (requires Slackware Unraid 6/7 x86_64)"
+release=$slack
+[[ $slack != *+ ]] || release=current
+release=${SPKG_RELEASE:-$release}
+[[ $release =~ ^([0-9]+\.[0-9]+|current)$ ]] || die 'bad SPKG_RELEASE'
+mirror=${SPKG_MIRROR:-https://mirrors.kernel.org/slackware}
+[[ $mirror == https://* && $mirror != *[[:space:]]* ]] || die 'HTTPS mirror required'
+repo=${mirror%/}/slackware64-$release
+if [[ $cmd == system ]]; then
+ mode=auto; [[ -z ${SPKG_RELEASE:-} ]] || mode=override
+ printf 'Repository  slackware64-%s\nDetection   %s\n' "$release" "$mode"
+ exit
+fi
 
-remove_last_column() {
-  awk -F- 'OFS="-"{$NF="";print}' | sed 's/-$//g' | xargs
+# Parse from the right so package names may contain hyphens.
+pkgname(){
+ local x=${1%-*}
+ x=${x%-*}
+ printf '%s\n' "${x%-*}"
 }
-
-get_pkg_name() {
-  remove_last_column | remove_last_column | remove_last_column
+valid(){ [[ $1 =~ ^[a-zA-Z0-9_+][a-zA-Z0-9_.+-]*$ ]]; }
+protected(){
+ case $1 in
+ aaa_*|glibc*|gcc*|openssl*|kernel-*|pkgtools|bash|coreutils|util-linux|busybox|eudev|sysvinit*|shadow|pam|kmod|zlib|xz|tar|curl|libcurl|openssh|network-scripts|unraid*) return 0;;
+ *) return 1;;
+ esac
 }
-
-get_pkg_vers() {
-  remove_last_column | remove_last_column | awk -F- '{print $NF}'
-}
-
-get_pkg_arch() {
-  remove_last_column | awk -F- '{print $NF}'
-}
-
-ensure_update() {
-  cached="yes"
-  for repo in "${REPO_NAME[@]}";
-  do
-    if ! [ -f /tmp/spkg.d/${repo}.list ];
-    then
-      cached="no"
-    fi
-  done
-  if [ "$cached" != "yes" ];
-  then
-    log '' '*' 'No repo cache in local, need run update first !'
-    exit -2
+declare -A installed=() copies=() count=() owned=()
+inventory(){
+ local f id p
+ for f in "$db"/*; do
+  [[ -f $f ]] || continue
+  id=${f##*/}; p=${id%-*};p=${p%-*};p=${p%-*}
+  valid "$p" || continue
+  if [[ -n ${installed[$p]:-} ]]; then installed[$p]=MULTIPLE;else installed[$p]=$id;fi
+ done
+ for f in "$extra"/*.t[xglb]z; do
+  id=${f##*/};id=${id%.*};p=$(pkgname "$id")
+  if [[ ! -f $f || -L $f || ! $id =~ ^.+-[^-]+-[^-]+-[^-]+$ ]] || ! valid "$id" || ! valid "$p";then
+   echo "Unrecognized archive: $f" >&2;continue
   fi
+  count[$p]=$((${count[$p]:-0}+1))
+  copies[$p]+="$f "
+  if [[ ${installed[$p]:-} == "$id" ]] ;then
+   local loc
+   loc=$(awk '/^PACKAGE LOCATION:/{sub(/^PACKAGE LOCATION: +/,"");print;exit}' "$db/$id")
+   if [[ $loc == "$f" || $loc == */spkg-run.????????/"${f##*/}" ]];then owned[$p]=$f;fi
+  fi
+ done
 }
-
-case $opt in
-  update)
-    log '' $(tr 'a-z' 'A-Z' <<< $opt) "Update repo ..."
-    rm -rvf /tmp/spkg.d >/dev/null 2>&1
-    mkdir -p /tmp/spkg.d
-    for repo in "${REPO_NAME[@]}";
-    do
-      repo_pkgs_url="${REPO_URLS[$repo]}/PACKAGES.TXT"
-      log '' '<=>' "Update repo($repo) url($repo_pkgs_url) ..."
-      curl -fSL --progress-bar "$repo_pkgs_url" -o /tmp/spkg.d/$repo.list
-    done
-    log '' '***' 'Done !'
-    ;;
-  search)
-    ensure_update
-    log '' $(tr 'a-z' 'A-Z' <<< $opt) "Search repo for: $pkgs_list ..."
-    printf "%-32s %-20s %-20s\n" "PACKAGE" "VERSION" "ARCHITECTURE"
-    for pkg in $pkgs_list;
-    do
-      files="$(cat /tmp/spkg.d/*.list | grep -niE "PACKAGE NAME:  .*${pkg}.*" | awk '{print $3}')"
-      if [ "$files" != "" ];
-      then
-        for file in $files;
-        do
-          name="$(get_pkg_name <<< "${file}")"
-          vers="$(get_pkg_vers <<< "${file}")"
-          arch="$(get_pkg_arch <<< "${file}")"
-          if [ "$name" != "" ];
-          then
-            printf "%-32s %-20s %-20s\n" "$name" "$vers" "$arch"
-          fi
-        done
-      fi
-    done
-    ;;
-  install|upgrade)
-    ensure_update
-    opt_txt="$(tr 'a-z' 'A-Z' <<< ${opt:0:1})${opt:1}"
-    log '' $(tr 'a-z' 'A-Z' <<< $opt) "${opt_txt} packages: ${pkgs_list} ..."
-    for pkg in $pkgs_list;
-    do
-      grep_command="grep -niH 'PACKAGE NAME:  ${pkg}'"
-      for repo in "${REPO_NAME[@]}";
-      do
-        grep_command="$grep_command /tmp/spkg.d/${repo}.list"
-      done
-      info=""
-      lines="$(eval "$grep_command" | sed 's/PACKAGE NAME:  //g')"
-      for line in $lines;
-      do
-        maybe_file="$(awk -F: '{print $3}' <<< "${line}")"
-        maybe_name="$(get_pkg_name <<< $maybe_file)"
-        if [ "$maybe_name" = "$pkg" ];
-        then
-          info="$line"
-        fi
-      done
-      if [ "$info" = "" ];
-      then
-        log '' '***' "Package not found: $pkg ..."
-        continue
-      fi
-      repo=$(basename $(awk -F: '{print $1}' <<< "$info") .list)
-      line="$(awk -F: '{print $2}' <<< "${info}")"
-      file="$(awk -F: '{print $3}' <<< "${info}")"
-      location_all="$(tail +${line} /tmp/spkg.d/${repo}.list | grep "PACKAGE LOCATION")"
-      location="$(head -n1 <<< "${location_all}" | awk '{print $3}')"
-      file_url="${REPO_URLS[$repo]}/$location/$file"
-      file_url="${file_url/\.\//}"
-      log '' '<=>' "Download pkg($file) in repo($repo) with url($file_url) ..."
-      curl -fSL --progress-bar "$file_url" -o /boot/extra/${file}
-      log '' '<=>' "${opt_txt} pkg($file) in repo($repo) with url($file_url) ..."
-      eval "${opt}pkg /boot/extra/${file}"
-      log '' '***' "Package $file installed !"
-    done
-    ;;
-  remove)
-    ensure_update
-    log '' $(tr 'a-z' 'A-Z' <<< $opt) "Remove packages: ${pkgs_list} ..."
-    for pkg in $pkgs_list;
-    do
-      file=""
-      files="$(ls /var/log/packages/${pkg}* 2>/dev/null | xargs basename 2>/dev/null)"
-      for maybe_file in $files;
-      do
-        maybe_name="$(get_pkg_name <<< $maybe_file)"
-        if [ "$maybe_name" = "$pkg" ];
-        then
-          file="$maybe_file"
-        fi
-      done
-      if [ "$file" = "" ];
-      then
-        log '' '***' "Package not install: $pkg ..."
-        continue
-      fi
-      removepkg $file
-      for file in $(find /boot/extra -type f -name "$file*");
-      do
-        rm $file
-      done
-    done
-    ;;
-  list)
-    ensure_update
-    log '' $(tr 'a-z' 'A-Z' <<< $opt) "List packages: ${pkgs_list} ..."
-    printf "%-32s %-20s %-20s\n" "PACKAGE" "VERSION" "ARCHITECTURE"
-    pkgs="$(sed 's/ /\\|/g' <<< "${pkgs_list}")"
-    files="$(ls /var/log/packages/ | grep "$pkgs")"
-    if [ "$files" != "" ];
-    then
-      for file in $files;
-      do
-        name="$(get_pkg_name <<< "${file}")"
-        vers="$(get_pkg_vers <<< "${file}")"
-        arch="$(get_pkg_arch <<< "${file}")"
-        if [ "$name" != "" ];
-        then
-          printf "%-32s %-20s %-20s\n" "$name" "$vers" "$arch"
-        fi
-      done
-    fi
-    ;;
-  self-upgrade)
-    curl -fSL --progress-bar "$SELF_REPO" -o "$(realpath "$0")"
-    ;;
-  *)
-    log '' '*' 'No such operation !'
-    usage
-    exit -1
-    ;;
+state(){
+ local p=$1
+ if protected "$p";then echo PROTECTED
+ elif [[ -z ${installed[$p]:-} ]];then echo MISSING
+ elif [[ -z ${owned[$p]:-} ]];then echo CONFLICT
+ elif ((count[$p]>1));then echo DUPLICATE
+ else echo OK;fi
+}
+show(){
+ local p f term
+ if ((all));then
+  for f in "$db"/*; do
+   if ((!${#args[@]})); then echo "${f##*/}";else
+    for term in "${args[@]}";do if [[ ${f##*/} == *"$term"* ]];then echo "${f##*/}";break;fi;done
+   fi
+  done
+  return
+ fi
+ printf '%-40s %-40s %s\n' PERSISTED INSTALLED STATUS
+ for p in "${!copies[@]}";do
+  if ((${#args[@]}));then
+   local match=0
+   for term in "${args[@]}";do [[ $p != *"$term"* ]] || match=1;done
+   ((match)) || continue
+  fi
+  for f in ${copies[$p]};do printf '%-40s %-40s %s\n' "${f##*/}" "${installed[$p]:--}" "$(state "$p")";done
+ done | sort
+}
+if [[ $cmd == list || $cmd == doctor ]];then
+ inventory
+ show
+ if [[ $cmd == doctor ]];then
+  for tool in installpkg upgradepkg removepkg flock curl tar ldconfig;do
+   command -v "$tool" >/dev/null || echo "MISSING TOOL: $tool"
+  done
+  command -v eu-readelf >/dev/null || command -v readelf >/dev/null || echo 'MISSING TOOL: ELF reader'
+  for f in "$extra"/*;do
+   if [[ -f $f && $f != *.t[xglb]z ]];then echo "Unexpected boot file: $f";fi
+  done
+ fi
+ exit
+fi
+case $cmd in
+ install|upgrade|remove|info)
+ for p in "${args[@]}";do
+  valid "$p" || die "invalid package name: $p"
+  if [[ $cmd != info ]] && protected "$p";then die "protected system package: $p";fi
+ done;;
 esac
 
-exit 0
+# A private cache holds only disposable data. The lock is independent of mirror.
+umask 077
+cache=${SPKG_CACHE:-/tmp/spkg-$UID}
+[[ $cache == /* && $cache != / && ! -L $cache ]] || die 'invalid cache path'
+resolved=$(realpath -m "$cache")
+[[ $resolved != /boot && $resolved != /boot/* ]] || die 'cache may not be under /boot'
+mkdir -p "$cache"
+[[ $(stat -c '%u:%a' "$cache") == "$UID:700" ]] || die 'cache must be owned by caller and mode 700'
+cache=$(realpath "$cache")
+[[ $cache != /boot && $cache != /boot/* ]] || die 'use a volatile cache outside /boot'
+export TMPDIR=$cache
+exec 9< /boot
+flock -n 9 || die 'another spkg operation is running'
+key=$(printf '%s' "$repo" | sha256sum | cut -d' ' -f1)
+idx=$cache/index-$key
+work=$(mktemp -d "$cache/spkg-run.XXXXXXXX")
+stage=
+cleanup(){
+ [[ -z $stage ]] || rm -f -- "$stage"
+ rm -rf -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+fetch(){
+ local timeout=${SPKG_TIMEOUT:-120}
+ local -a opts=()
+ [[ $timeout =~ ^[1-9][0-9]*$ ]] || die 'bad SPKG_TIMEOUT'
+ [[ -z ${SPKG_PROXY:-} ]] || opts+=(--proxy "$SPKG_PROXY")
+ curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time "$timeout" "${opts[@]}" -o "$2" -- "$1"
+}
+sha(){ [[ $(sha256sum "$1" | cut -d' ' -f1) == "$2" ]] || die "SHA256 mismatch: ${1##*/}"; }
+if [[ $cmd == self-upgrade ]];then
+ [[ ${args[0]} =~ ^[a-f0-9]{64}$ && ${#args[@]} -le 2 ]] || die 'provide a trusted SHA256 and optional HTTPS URL'
+ fetch "${args[1]:-https://dosk.win/cdn/spkg}" "$work/new"
+ sha "$work/new" "${args[0]}"
+ bash -n "$work/new"
+ if ((!dry));then
+  target=$(realpath "$0")
+  stage=$(mktemp "$target.XXXXXX")
+  install -m 755 "$work/new" "$stage"
+  mv -fT "$stage" "$target";stage=
+ fi
+ exit
+fi
+
+# Pin the Slackware project public key. When gpgv is absent, extract only
+# the pinned verifier from Slackware 15.0, without installing a package.
+init_verifier(){
+ local url=https://mirrors.kernel.org/slackware/slackware64-15.0
+ local k=$cache/slackware.gpg
+ if [[ ! -f $k ]];then
+  fetch "$url/GPG-KEY" "$work/asc"
+  awk '/^-----BEGIN PGP PUBLIC KEY/{p=1;next} p&&/^$/{b=1;next} b&&/^=/{exit} b{print}' "$work/asc" |base64 -d >"$work/key"
+  sha "$work/key" 04914ffd333677bd10715c838c40cc348fcace22ac289d8556632e56d3c1601d
+  mv "$work/key" "$k"
+ fi
+ sha "$k" 04914ffd333677bd10715c838c40cc348fcace22ac289d8556632e56d3c1601d
+ verifier=$(command -v gpgv || :)
+ if [[ -z $verifier ]];then
+  verifier=$cache/gpgv
+  if [[ ! -x $verifier ]];then
+   fetch "$url/slackware64/n/gnupg-1.4.23-x86_64-4.txz" "$work/gpg.txz"
+   sha "$work/gpg.txz" aeb19bda6858270b9e088a6f297891af80a48a671b947dbb2c1593000d3aaad2
+   tar -xOf "$work/gpg.txz" usr/bin/gpgv >"$work/gpgv"
+   chmod 700 "$work/gpgv";mv "$work/gpgv" "$verifier"
+  fi
+  sha "$verifier" dba8decd0f7e832fd6454521bd0543481a3d2a9c823a33828baa0b422bad68e1
+ fi
+}
+verify(){
+ "$verifier" --keyring "$cache/slackware.gpg" "$1.asc" "$1" 2>"$work/verify.log" || {
+  cat "$work/verify.log" >&2;die "signature verification failed: ${1##*/}"
+ }
+}
+check_index(){
+ verify "$1/CHECKSUMS.md5"
+ local sum
+ sum=$(awk '$2=="./PACKAGES.TXT"{print $1}' "$1/CHECKSUMS.md5")
+ [[ $sum =~ ^[0-9a-f]{32}$ && $(md5sum "$1/PACKAGES.TXT"|cut -d' ' -f1) == "$sum" ]] || die 'inconsistent mirror index'
+}
+refresh(){
+ mkdir "$work/index"
+ local f
+ for f in CHECKSUMS.md5.asc CHECKSUMS.md5 PACKAGES.TXT;do fetch "$repo/$f" "$work/index/$f";done
+ check_index "$work/index"
+ if [[ -d $idx ]];then mv "$idx" "$work/old";fi
+ mv "$work/index" "$idx"
+ echo "Verified slackware64-$release index" >&2
+}
+index(){
+ init_verifier
+ if [[ $cmd == update || ! -f $idx/PACKAGES.TXT ]] || (( $(date +%s)-$(stat -c %Y "$idx/PACKAGES.TXT") >= 86400 ));then
+  refresh
+ else check_index "$idx";fi
+ # Prefer official patches on stable releases, never use testing/ or extra/.
+ awk '$2 ~ /^\.\/(slackware64\/[^/]+|patches\/packages)\/[a-zA-Z0-9_+.-]+-(x86_64|noarch)-[^/]+\.t[xglb]z$/ {
+  path=substr($2,3); file=path;sub(/^.*\//,"",file)
+  name=file;sub(/-[^-]+-[^-]+-[^-]+$/,"",name)
+  if (!(name in files) || path ~ /^patches\//) files[name]=path
+ } END{for(n in files)print n,files[n]}' "$idx/CHECKSUMS.md5" |sort >"$work/map"
+ [[ -s $work/map ]] || die 'empty package index'
+}
+lookup(){
+ local path
+ path=$(awk -v p="$1" '$1==p{print $2}' "$work/map")
+ [[ -n $path ]] || die "package not found: $1"
+ printf '%s\n' "$path"
+}
+# Compare version + build (architecture excluded).
+version(){
+ local b=${1##*-} x=${1%-*}
+ x=${x%-*};printf '%s-%s\n' "${x##*-}" "$b"
+}
+newer(){
+ local a b
+ a=$(version "$1"); b=$(version "$2")
+ [[ $a != "$b" && $(printf '%s\n%s\n' "$a" "$b"|sort -V|tail -1) == "$a" ]]
+}
+clean(){
+ local p f id keep
+ for p in "${!copies[@]}";do
+  [[ $(state "$p") == DUPLICATE ]] || continue
+  keep=${owned[$p]}
+  for f in ${copies[$p]};do
+   id=${f##*/};id=${id%.*}
+   newer "${installed[$p]}" "$id" || continue
+   echo "obsolete: $f"
+   if ((!dry));then tar -tf "$keep" >/dev/null;unlink "$f";fi
+  done
+ done
+ echo "cache: $idx"
+ if ((!dry));then rm -rf -- "$idx";fi
+}
+case $cmd in
+ clean) inventory;clean;exit;;
+ remove) ;;
+ *) index;;
+esac
+case $cmd in
+ update) exit;;
+ search)
+ for term in "${args[@]}";do
+  awk -v q="$term" 'index(tolower($1),tolower(q)){print $0}' "$work/map"
+ done;exit;;
+ info)
+ for p in "${args[@]}";do
+  valid "$p" || die "invalid package: $p"
+  path=$(lookup "$p")
+  echo "$repo/$path"
+  awk -v p="$p:" '$1==p{print}' "$idx/PACKAGES.TXT"
+ done;exit;;
+esac
+inventory
+if [[ $cmd == outdated || ( $cmd == upgrade && ${#args[@]} == 0 ) ]];then
+ for p in "${!copies[@]}";do
+  if [[ -z ${owned[$p]:-} ]] || protected "$p";then echo "skip $p: $(state "$p")" >&2;continue;fi
+  path=$(lookup "$p") || continue
+  id=${path##*/};id=${id%.*}
+  if newer "$id" "${installed[$p]}";then
+   echo "${installed[$p]} -> $id";args+=("$p")
+  fi
+ done
+ if [[ $cmd == outdated || ${#args[@]} == 0 ]];then exit;fi
+fi
+
+# Inspect signed ELF files statically. Never execute payloads for a dry run.
+check_elf(){
+ local archive=$1 reader root f required lib
+ reader=$(command -v eu-readelf || command -v readelf) || die 'readelf or eu-readelf required'
+ root=$(mktemp -d "$work/elf.XXXXXXXX")
+ tar --no-same-owner --no-same-permissions -xf "$archive" -C "$root"
+ : >"$work/dyn"
+ find "$root" -type f -print0 >"$work/files"
+ while IFS= read -r -d '' f;do
+  [[ $(head -c4 "$f" | od -An -tx1 | tr -d ' \n') == 7f454c46 ]] || continue
+  "$reader" -d -V "$f" >>"$work/dyn" || die "unreadable ELF: $f"
+ done <"$work/files"
+ required=$(awk '{s=$0;while(match(s,/GLIBC_[0-9]+(\.[0-9]+)+/)){print substr(s,RSTART+6,RLENGTH-6);s=substr(s,RSTART+RLENGTH)}}' "$work/dyn"|sort -Vu|tail -1)
+ if [[ -n $required && $(printf '%s\n%s\n' "$required" "$glibc"|sort -V|tail -1) != "$glibc" ]];then
+  die "requires GLIBC_$required (host $glibc)"
+ fi
+ ldconfig -p |awk '/x86-64/{print $1}' >"$work/libs"
+ sed -n '/SONAME/s/.*\[\([^]]*\)\].*/\1/p' "$work/dyn" >>"$work/libs"
+ sed -n '/NEEDED/s/.*\[\([^]]*\)\].*/\1/p' "$work/dyn" |sort -u >"$work/needed"
+ while IFS= read -r lib;do
+  grep -Fxq -- "$lib" "$work/libs" || die "missing shared library: $lib"
+ done <"$work/needed"
+}
+apply(){
+ local p=$1 path file id old f action
+ valid "$p" || die "invalid package name: $p"
+ protected "$p" && die "protected system package: $p"
+ old=${installed[$p]:-}
+ if [[ -n $old && -z ${owned[$p]:-} ]];then die "system or unverified package: $p";fi
+ if [[ $cmd == remove ]];then
+  [[ -n ${owned[$p]:-} ]] || die "$p is not managed"
+  echo "remove $old and persisted copies"
+  if ((!dry));then
+   removepkg "$old"
+   [[ ! -e $db/$old ]] || die "removal failed: $p"
+   for f in ${copies[$p]};do unlink "$f";done
+  fi
+  return
+ fi
+ [[ $cmd != upgrade || -n $old ]] || die "not installed: $p"
+ if [[ -z $old && -n ${copies[$p]:-} ]];then die "orphaned archives for $p; inspect with doctor";fi
+ if ((temporary)) && [[ -n $old ]];then die 'temporary mode only supports new packages';fi
+ path=$(lookup "$p")
+ file=${path##*/};id=${file%.*}
+ [[ $(pkgname "$id") == "$p" ]] || die 'invalid archive name'
+ if [[ -n $old ]];then
+  for f in ${copies[$p]};do
+   local saved=${f##*/};saved=${saved%.*}
+   if newer "$saved" "$old";then die "newer inactive archive: $f";fi
+  done
+ fi
+ if [[ -n $old ]] && ! newer "$id" "$old";then echo "$old: no newer version";return;fi
+ echo "$cmd $file"
+ fetch "$repo/$path" "$work/$file"
+ fetch "$repo/$path.asc" "$work/$file.asc"
+ verify "$work/$file"
+ local sum
+ sum=$(awk -v q="./$path" '$2==q{print $1}' "$idx/CHECKSUMS.md5")
+ [[ $sum =~ ^[a-f0-9]{32}$ && $(md5sum "$work/$file"|cut -d' ' -f1) == "$sum" ]] || die 'package differs from index'
+ check_elf "$work/$file"
+ if ((dry));then echo 'dry run: checks passed';return;fi
+ if ((!temporary));then
+  mkdir -p "$extra"
+  [[ ! -e $extra/$file && ! -L $extra/$file ]] || die 'target exists'
+  stage=$(mktemp /boot/.spkg.XXXXXXXX)
+  cp "$work/$file" "$stage"
+  cmp "$stage" "$work/$file"
+ fi
+ action=installpkg
+ [[ -z $old ]] || action=upgradepkg
+ (umask 022; "$action" "$work/$file")
+ [[ -f $db/$id ]] || die "installation not confirmed: $id"
+ if ((!temporary));then
+  mv -T "$stage" "$extra/$file";stage=
+  for f in ${copies[$p]:-};do
+   local prior=${f##*/};prior=${prior%.*}
+   if newer "$id" "$prior";then unlink "$f";fi
+  done
+ fi
+}
+declare -A seen=()
+for p in "${args[@]}";do
+ valid "$p" || die "invalid package name: $p"
+ if [[ -z ${seen[$p]:-} ]];then apply "$p";seen[$p]=1;fi
+done
